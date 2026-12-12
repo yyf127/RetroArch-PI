@@ -1,0 +1,61 @@
+name: Build RetroArch-PI K2B V2.2
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-k2b:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          echo "=== before ==="
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android \
+                      /usr/local/share/boost /usr/local/lib/node_modules \
+                      /opt/hostedtoolcache/CodeQL /usr/share/swift 2>/dev/null || true
+          sudo apt-get clean
+          sudo rm -rf /var/lib/apt/lists/*
+          echo "=== after ==="
+          df -h /
+
+      - name: Install Buildroot dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential git bc bison flex libssl-dev \
+            libncurses-dev python3 python3-dev unzip rsync wget cpio file \
+            gawk gettext texinfo help2man libtool-bin pkg-config xz-utils
+
+      - name: Build K2B firmware (Buildroot)
+        env:
+          HOME: /home/runner/buildhome
+          JLEVEL: 4
+        run: |
+          mkdir -p "$HOME"
+          echo "HOME=$HOME  free disk:"
+          df -h /
+          bash scripts/build.sh k2b
+
+      - name: Verify + upload image to Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          echo "=== firmware dir ==="
+          ls -lh firmware/k2b/
+          IMG=$(find firmware/k2b -name 'sdcard*.img.xz' | head -n1)
+          MD5=$(find firmware/k2b -name 'sdcard*.md5' | head -n1)
+          [ -n "$IMG" ] || { echo "FATAL: no sdcard image"; exit 1; }
+          gh release view retroarch-k2b >/dev/null 2>&1 || \
+            gh release create retroarch-k2b --title "RetroArch-PI K2B V2.2" \
+              --notes "KickPi K2B V2.2 (H618) retro gaming firmware. Flash the .img.xz to microSD with Etcher/Rufus. Put ROMs on the RETROROMS exFAT partition."
+          gh release upload retroarch-k2b "$IMG" $MD5 --clobber
+          echo "=== Release assets ==="
+          gh release view retroarch-k2b --json assets --jq '.assets[] | {name, size}'
