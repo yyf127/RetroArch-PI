@@ -33,10 +33,23 @@ jobs:
             libncurses-dev python3 python3-dev unzip rsync wget cpio file \
             gawk gettext texinfo help2man libtool-bin pkg-config xz-utils
 
+      - name: Restore build cache
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            /home/runner/buildhome/bpi/dl
+            /home/runner/buildhome/k2b/output
+            /home/runner/buildhome/k2b/buildroot
+          key: rap-k2b-build-v1-${{ github.run_id }}
+          restore-keys: |
+            rap-k2b-build-v1-
+
       - name: Build K2B firmware (Buildroot)
         env:
           HOME: /home/runner/buildhome
           JLEVEL: 4
+          CMAKE_POLICY_VERSION_MINIMUM: "3.5"
         run: |
           mkdir -p "$HOME"
           echo "HOME=$HOME  free disk:"
