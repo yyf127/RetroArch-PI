@@ -187,25 +187,9 @@ BR2_PACKAGE_LIBRETRO_MAME2003PLUS=y
 # Home computers / DOS
 BR2_PACKAGE_LIBRETRO_FUSE=y
 BR2_PACKAGE_LIBRETRO_PRBOOM=y
-# PlayStation: pcsx_rearmed, NEON/AArch64 dynarec. Needs a BIOS in
-# /opt/roms/_system/bios -- see system_directory in retroarch.cfg.
-BR2_PACKAGE_LIBRETRO_PCSX=y
-# Nintendo 64: parallel-n64, the reference's tuned core. It carries the audio
-# patches 0002/0003 and a measured .opt. mupen64plus-next (GLES3) is now
-# possible on this GPU and is the first thing to evaluate after bring-up.
-BR2_PACKAGE_LIBRETRO_PARALLELN64=y
 # GBA: gpSP's dynarec, not mGBA's interpreter. Measured 3-5x on Cortex-A7.
 BR2_PACKAGE_LIBRETRO_GPSP=y
 #
-# New on the Zero3, made possible by the Mali-G31's GLES3 (the reference's
-# Mali-400 was GLES2 only). Both use hardware rendering through RetroArch's
-# GLES3 context (retroarch.mk: --enable-opengles3) and an ARM64 dynarec.
-# PSP: PPSSPP, upstream v1.20.4. Needs its assets in system/PPSSPP, which
-# S46ppsspp copies onto the card.
-BR2_PACKAGE_LIBRETRO_PPSSPP=y
-# Dreamcast / NAOMI / Atomiswave: Flycast v2.7. Uses its HLE BIOS unless
-# dc_boot.bin + dc_flash.bin are in _system/bios/dc/.
-BR2_PACKAGE_LIBRETRO_FLYCAST=y
 #
 # Known broken in the reference tree, kept here as documentation:
 #   PICODRIVE  - submodule git server notaz.gp2x.de unreachable

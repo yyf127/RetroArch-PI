@@ -54,6 +54,8 @@ jobs:
           mkdir -p "$HOME"
           echo "HOME=$HOME  free disk:"
           df -h /
+          # ensure Buildroot post-build/post-image hooks are executable
+          chmod +x scripts/*.sh buildroot-external/board/*/post-*.sh
           bash scripts/build.sh k2b
 
       - name: Verify + upload image to Release
