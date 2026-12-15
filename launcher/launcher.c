@@ -1688,13 +1688,36 @@ static uint32_t evdev_to_mask(uint16_t code)
     case BTN_WEST:       return BTN_Y_MASK;
     case BTN_MODE:       return BTN_PS_MASK;
     }
+
+    /* Keyboards (DEV_KEYBOARD). The K2B has no built-in pad and is often
+     * driven with a plain USB keyboard, so map the keys people actually reach
+     * for: arrows + WASD to navigate, Enter to confirm, Esc to go back, Space
+     * to launch, Ctrl/Shift for the shoulder buttons, Q/E and H for the
+     * extras. KEY_A..KEY_D are only buttons here -- in-game keyboard input is
+     * RetroArch's job, the launcher only ever reads keys inside its own menu. */
+    switch (code) {
+    case KEY_UP:          case KEY_KP8: case KEY_W: return BTN_UP_MASK;
+    case KEY_DOWN:        case KEY_KP2: case KEY_S: return BTN_DOWN_MASK;
+    case KEY_LEFT:        case KEY_KP4: case KEY_A: return BTN_LEFT_MASK;
+    case KEY_RIGHT:       case KEY_KP6: case KEY_D: return BTN_RIGHT_MASK;
+    case KEY_ENTER:       case KEY_KPENTER:          return BTN_A_MASK;
+    case KEY_SPACE:                                  return BTN_START_MASK;
+    case KEY_ESC:         case KEY_BACKSPACE:        return BTN_B_MASK;
+    case KEY_LEFTCTRL:    case KEY_RIGHTCTRL:        return BTN_SELECT_MASK;
+    case KEY_LEFTSHIFT:                              return BTN_L1_MASK;
+    case KEY_RIGHTSHIFT:                             return BTN_R1_MASK;
+    case KEY_Q:                                      return BTN_X_MASK;
+    case KEY_E:                                      return BTN_Y_MASK;
+    case KEY_H:                                      return BTN_PS_MASK;
+    }
     return 0;
 }
 
-/* What an input device is to us. A gamepad or joystick is read; a device with
- * keys and axes that is not a touchscreen is a fallback, read only when no
- * gamepad is present. */
-enum { DEV_NONE, DEV_FALLBACK, DEV_PAD };
+/* What an input device is to us. A gamepad or joystick is read; a keyboard is
+ * read as a first-class device (its EV_KEY codes are mapped in
+ * evdev_to_mask()); a device with keys and axes that is not a touchscreen is a
+ * fallback, read only when no gamepad is present. */
+enum { DEV_NONE, DEV_FALLBACK, DEV_PAD, DEV_KEYBOARD };
 
 static int input_classify(int fd)
 {
@@ -1708,6 +1731,17 @@ static int input_classify(int fd)
 
     unsigned long evbits[2] = {0};
     ioctl(fd, EVIOCGBIT(0, sizeof(evbits)), evbits);
+
+    /* A real keyboard: has arrow keys AND Enter, but none of the gamepad
+     * buttons above and (normally) no absolute axes. Checked before the
+     * fallback so an ordinary USB keyboard is not mistaken for a joystick.
+     * Requiring arrows + Enter keeps the power button (gpio-keys, KEY_POWER)
+     * and media keys on other nodes from being treated as keyboards. */
+    if ((evbits[0] & (1 << EV_KEY)) &&
+        HAS_KEY(KEY_UP) && HAS_KEY(KEY_DOWN) && HAS_KEY(KEY_ENTER) &&
+        !(evbits[0] & (1 << EV_ABS)))
+        return DEV_KEYBOARD;
+
     if ((evbits[0] & (1 << EV_KEY)) && (evbits[0] & (1 << EV_ABS)) && !HAS_KEY(BTN_TOUCH))
         return DEV_FALLBACK;
 #undef HAS_KEY
@@ -1783,6 +1817,11 @@ static void input_scan(void)
             input_add(fd, i, "found gamepad", name);
             g_input.dev[g_input.count - 1].pad = true;
             have_pad = true;
+        } else if (kind == DEV_KEYBOARD) {
+            /* A keyboard is a real input device here, not a last-resort
+             * fallback: take it even if a gamepad is present, so both work.
+             * Its stick thresholds are irrelevant (no EV_ABS events). */
+            input_add(fd, i, "found keyboard", name);
         } else if (kind == DEV_FALLBACK && fallback_fd < 0) {
             fallback_fd = fd;
             fallback_num = i;

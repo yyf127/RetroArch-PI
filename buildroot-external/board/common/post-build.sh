@@ -31,18 +31,32 @@ rm -f "$TARGET_DIR/etc/init.d/S46ppsspp"
 # Removed 2026-10-07 with the launcher's "N64 Quality" toggle (N64 is fixed at 640x480).
 rm -f "$TARGET_DIR/usr/sbin/n64-hires"
 
-# --- Bring-up: a login prompt on the HDMI console -----------------------
-# Buildroot's inittab only runs a getty on the serial port. If the launcher
-# fails to start on a board with no serial adapter attached, the TV should
-# at least show a login prompt, which proves the kernel, fbcon and userspace are
-# all up. The launcher takes DRM master while it runs, so this is invisible
-# in normal use. Appended here because the overlay would have to replace the
-# whole generated inittab.
+# --- Boot straight into the launcher on the HDMI console ----------------
+# K2B build: no getty/login prompt on tty1. The old bring-up getty left users
+# staring at "login:" whenever the launcher was slow or failed, and required
+# typing root + password + `launcher` by hand. Instead, busybox init respawns
+# the launcher directly on tty1: it is up automatically with no login, and it
+# is restarted on crash. The launcher is a DRM/KMS program and does not need a
+# tty, but keeping it on the tty1 slot gives busybox a stable action to respawn.
+# Serial console (ttyS0) is untouched and still offers a root login for debug.
 # (busybox inittab has no inline comments -- anything after the command is
 # passed to it as arguments -- so the comment goes on its own line.)
-sed -i '/^tty1::/d; /^# RetroOPI: HDMI console/d' "$TARGET_DIR/etc/inittab"
-printf '# RetroOPI: HDMI console (added by post-build.sh)\ntty1::respawn:/sbin/getty 38400 tty1\n' \
+sed -i '/^tty1::/d; /^# RetroOPI: HDMI console/d; /^# RetroOPI: launcher/d' "$TARGET_DIR/etc/inittab"
+printf '# RetroOPI: launcher autostart, no login (added by post-build.sh)\ntty1::respawn:/usr/bin/retroopi_launcher\n' \
 	>> "$TARGET_DIR/etc/inittab"
+grep -q '^tty1::respawn:/usr/bin/retroopi_launcher$' "$TARGET_DIR/etc/inittab" \
+	|| fail "inittab: launcher autostart line missing"
+
+# --- Ethernet: onboard eth0 must come up and get a DHCP lease ------------
+# The K2B V2.2's Maxio MAE0621A PHY is covered by the kernel-fragment guard
+# below (CONFIG_MAXIO_PHY=y in board/kickpi-k2b/linux.config) plus the DTS
+# enable in patches 0060/0064. This guard covers the userspace half: if the
+# incremental target/ ever loses the overlay's interfaces file, eth0 would be
+# left without a link-up or DHCP client and the board would have no IP.
+grep -q '^auto eth0$' "$TARGET_DIR/etc/network/interfaces" \
+	|| fail "interfaces: no 'auto eth0' -- onboard ethernet will not start"
+grep -q 'udhcpc' "$TARGET_DIR/etc/network/interfaces" \
+	|| fail "interfaces: no udhcpc DHCP client on eth0 -- board will get no IP"
 
 # --- Root filesystem: noatime, commit=60 ----------------------------------
 # No RTC: every boot starts in 1970 while the files carry their build dates, so

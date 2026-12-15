@@ -31,6 +31,23 @@ LOGFILE="/var/log/$DAEMON.log"
 start() {
 	[ -x "$DAEMON_PATH" ] || { echo "Launcher: $DAEMON_PATH missing"; return 1; }
 
+	# The K2B build boots straight into the launcher via busybox inittab
+	#     tty1::respawn:/usr/bin/retroopi_launcher
+	# which also restarts it on crash. Starting another copy here would make
+	# two processes fight over DRM master (the second fails with [KMS] Error
+	# when switching mode) and leaves two "Settings"-only menus. When inittab
+	# owns the launcher, do NOT start a duplicate -- just report its state.
+	if grep -q '^tty1::respawn:/usr/bin/retroopi_launcher$' /etc/inittab 2>/dev/null; then
+		# busybox init runs rcS (this script) before it starts the respawn
+		# actions, so the launcher is not up yet at this point -- that is
+		# expected. Starting one here would only create a duplicate that loses
+		# DRM master to the one init is about to spawn. Leave it entirely to
+		# init; it starts the single managed copy right after rcS and restarts
+		# it on every crash, so the screen is never without a launcher.
+		echo "Launcher: managed by inittab (started at respawn)"
+		return 0
+	fi
+
 	printf "Starting %s: " "$DAEMON"
 	# Keep the log; it records which DRM node was chosen, whether a gamepad and
 	# touchscreen were found, and the startup time -- all worth having after a
